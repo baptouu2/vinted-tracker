@@ -826,9 +826,11 @@ function setLabelFilter(f) {
   renderLabels();
 }
 function labelBytes(l) { return l.pdfBase64 ? b64ToBytes(l.pdfBase64) : null; }
+// Imprimé OU colis déjà parti (même imprimé depuis l'appli Vinted) → onglet « Imprimés »
+const isDone = (l) => !!(l.printed || l.shipped);
 function renderLabels() {
-  const todo = labels.filter(l => !l.printed);
-  const list = labelFilter === 'todo' ? todo : labels.filter(l => l.printed);
+  const todo = labels.filter(l => !isDone(l));
+  const list = labelFilter === 'todo' ? todo : labels.filter(isDone);
   const badge = $('labelBadge');
   badge.textContent = todo.length; badge.classList.toggle('hidden', !todo.length);
   const printable = todo.filter(l => l.pdfBase64);
@@ -855,7 +857,7 @@ function renderLabels() {
         <div class="label-actions">
           ${noPdf ? '' : `<button class="btn small" onclick="shareOne('${id}')">📤 Ouvrir</button>`}
           <button class="btn small" onclick="labelMenu('${id}')">⋯ Modifier</button>
-          <button class="btn small" onclick="togglePrinted('${id}')">${l.printed ? '↩︎ À réimprimer' : '✓ Imprimé'}</button>
+          ${l.shipped ? '' : `<button class="btn small" onclick="togglePrinted('${id}')">${l.printed ? '↩︎ À réimprimer' : '✓ Imprimé'}</button>`}
         </div>
       </div>
     </div>`;
@@ -935,7 +937,7 @@ async function shareOne(id) {
   // Même chemin que « Imprimer tous » (copie de page pdf-lib) pour un résultat identique
   try {
     const bytes = await mergeLabels([l]);
-    showPdfSheet(pdfFile(bytes, `bordereau-${l.orderId}.pdf`), l.itemTitle || 'Bordereau', `${l.carrier || ''} ${l.buyerName ? '· ' + l.buyerName : ''}`, l.printed ? null : [l.orderId]);
+    showPdfSheet(pdfFile(bytes, `bordereau-${l.orderId}.pdf`), l.itemTitle || 'Bordereau', `${l.carrier || ''} ${l.buyerName ? '· ' + l.buyerName : ''}`, isDone(l) ? null : [l.orderId]);
   } catch (e) { toast('PDF illisible : ' + e.message, 'error'); }
 }
 
@@ -953,7 +955,7 @@ async function mergeLabels(list) {
 }
 
 async function printAll() {
-  const list = labels.filter(l => !l.printed && l.pdfBase64).slice().reverse(); // plus ancien en premier
+  const list = labels.filter(l => !isDone(l) && l.pdfBase64).slice().reverse(); // plus ancien en premier
   if (!list.length) return toast('Aucun bordereau à imprimer');
   const btn = $('printAllBtn');
   btn.disabled = true; btn.innerHTML = '<span class="spin"></span> Préparation…';
@@ -961,7 +963,7 @@ async function printAll() {
     const bytes = await mergeLabels(list);
     const d = new Date();
     const name = `bordereaux-${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}.pdf`;
-    const skipped = labels.filter(l => !l.printed && !l.pdfBase64).length;
+    const skipped = labels.filter(l => !isDone(l) && !l.pdfBase64).length;
     showPdfSheet(pdfFile(bytes, name), `${list.length} bordereau${list.length > 1 ? 'x' : ''} prêt${list.length > 1 ? 's' : ''}`,
       `Un seul PDF, un bordereau par page, tous à la verticale.${skipped ? ` ${skipped} bordereau(x) sans PDF ne sont pas inclus.` : ''}`, list.map(l => l.orderId));
   } catch (e) {
@@ -981,7 +983,7 @@ async function markPrinted(orderIds, printed) {
 }
 function togglePrinted(id) {
   const l = labels.find(x => x.docId === id);
-  if (l) markPrinted([l.orderId], !l.printed);
+  if (l && !l.shipped) markPrinted([l.orderId], !l.printed);
 }
 
 function labelMenu(id) {
@@ -1051,7 +1053,7 @@ function pollLabels() {
   }).finally(() => { b.disabled = false; b.textContent = '🔄 Vérifier'; });
 }
 function deletePrinted() {
-  const n = labels.filter(l => l.printed).length;
+  const n = labels.filter(isDone).length;
   confirmSheet('Supprimer les imprimés', `Le PC va effacer les ${n} bordereau(x) déjà imprimé(s). Ceux à imprimer sont gardés.`, 'Supprimer', async () => {
     const r = await sendCommand('commands', { type: 'delete-printed-labels' });
     if (r.status === 'done') toast(`🗑️ ${r.count || 0} bordereau(x) supprimé(s)`, 'success');
