@@ -21,6 +21,7 @@
 <script src="https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="chart.umd.min.js"></script>
+<script src="label-number.js"></script>
 <style>
 /* ═══ Thème Forest (même palette et mêmes polices que l'appli PC « Vinted Forest ») ═══ */
 :root {
@@ -116,6 +117,25 @@ h2 em { color: var(--gold); }
 .tag { display: inline-block; font-size: 11px; padding: 2px 8px; border-radius: 100px; background: var(--emerald-mist); color: var(--emerald); font-weight: 600; }
 .tag.warn { background: var(--terra-soft); color: var(--rust); }
 .tag.gold { background: var(--gold-soft); color: #7A5E3A; }
+/* Numéros de colis (les mêmes que ceux imprimés en haut des bordereaux) + grandes photos */
+.pull-photo { position: relative; width: 92px; height: 118px; flex: none; border-radius: 12px; overflow: hidden; background: var(--emerald-mist); display: flex; align-items: center; justify-content: center; font-size: 30px; }
+.pull-photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.thumb.mini { width: 50px; height: 70px; border-radius: 8px; font-size: 9px; align-self: flex-start; }
+.pno { position: absolute; top: 5px; left: 5px; min-width: 28px; height: 28px; padding: 0 7px; border-radius: 14px; background: #1F1A14; color: #fff; font: 700 15px/28px var(--sans, system-ui); text-align: center; box-shadow: 0 0 0 2px #fff; }
+.size-pill { display: inline-block; min-width: 26px; padding: 1px 7px; border-radius: 7px; background: #1F1A14; color: #fff; font-size: 12px; font-weight: 700; text-align: center; }
+.print-hint { font-size: 13px; margin: 0 0 10px; line-height: 1.45; }
+.batch-head { font-weight: 600; margin: 2px 0 10px; }
+.batch-head span { font-weight: 400; }
+.batch-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 18px; }
+.pull-card { overflow: hidden; display: flex; flex-direction: column; padding: 0; }
+.pull-card .pull-photo { width: 100%; height: auto; aspect-ratio: 4 / 5; border-radius: 0; font-size: 40px; }
+.pull-card .pno { top: 8px; left: 8px; min-width: 46px; height: 46px; border-radius: 23px; font-size: 25px; line-height: 46px; box-shadow: 0 0 0 3px #fff, 0 3px 10px rgba(0,0,0,.25); }
+.pull-card .pc-tag { position: absolute; right: 8px; bottom: 8px; }
+.pull-card .pc-body { padding: 9px 10px 11px; display: flex; flex-direction: column; gap: 5px; flex: 1; }
+.pull-card .pc-title { font-weight: 600; font-size: 13px; line-height: 1.3; }
+.older-head { font-weight: 600; margin: 4px 0 8px; }
+/* Titre sur 2 lignes à côté de la photo : la couleur du pull (« … bleu marine et rose ») reste lisible */
+.label-card .pull-photo ~ .label-info .label-title { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; font-size: 15px; }
 
 /* Ventes : chiffres dans une tuile « forêt profonde » comme la tuile principale du PC */
 .kpis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 18px 14px; border-radius: var(--radius); color: #F0EAD4; background: linear-gradient(155deg, #2D5A40 0%, #1F4030 50%, #163827 100%); box-shadow: 0 14px 40px rgba(22, 56, 39, .28); position: relative; overflow: hidden; }
@@ -844,13 +864,75 @@ function renderLabels() {
       : '<div class="empty"><span class="big">🗂️</span>Aucun bordereau imprimé.</div>';
     return;
   }
-  out.innerHTML = list.map(l => {
+  if (labelFilter === 'todo') {
+    // Ordre d'impression (le plus ancien d'abord) : « Imprimer tous » écrit ce numéro en haut de chaque bordereau.
+    const nums = printNumbers();
+    out.innerHTML = (printable.length > 1 ? '<p class="print-hint muted">Avec <b>Imprimer tous</b>, chaque bordereau sort avec son numéro en haut (<b>Colis n° 1</b>, <b>2</b>…), le même que sur la photo du pull.</p>' : '')
+      + list.slice().sort(byOldest).map(l => labelCardHtml(l, nums[l.docId] || 0)).join('');
+    observeThumbs();
+    return;
+  }
+  // Imprimés : la dernière impression groupée en grandes cartes numérotées, puis les plus anciens.
+  const lastBatch = Math.max(0, ...list.map(l => Number(l.printBatch) || 0));
+  const batch = lastBatch ? list.filter(l => Number(l.printBatch) === lastBatch && l.printNo).sort((a, b) => a.printNo - b.printNo) : [];
+  const older = list.filter(l => !batch.includes(l));
+  out.innerHTML = (batch.length
+      ? `<div class="batch-head">🖨️ Dernière impression <span class="muted small">· ${fmtBatch(lastBatch)} · ${batch.length} colis</span></div>
+         <div class="batch-grid">${batch.map(pullCardHtml).join('')}</div>${older.length ? '<div class="older-head muted small">Plus anciens</div>' : ''}`
+      : '')
+    + older.map(l => labelCardHtml(l, 0)).join('');
+  observeThumbs();
+}
+
+const byOldest = (a, b) => (a.createdAt || 0) - (b.createdAt || 0);
+// Numéro de chaque bordereau à imprimer = sa place dans « Imprimer tous » (ceux avec un PDF).
+function printNumbers() {
+  const list = labels.filter(l => !isDone(l) && l.pdfBase64).sort(byOldest);
+  const map = {};
+  if (list.length > 1) list.forEach((l, i) => { map[l.docId] = i + 1; });
+  return map;
+}
+function pullSize(title) {
+  const m = String(title || '').match(/\btaille\s+([A-Za-z0-9]{1,4})\b/i);
+  return m ? m[1].toUpperCase() : '';
+}
+function pullPhotoHtml(l, no, extra = '') {
+  const img = l.itemPhoto ? `<img src="${esc(l.itemPhoto)}" alt="" referrerpolicy="no-referrer" loading="lazy" onerror="this.remove()">` : '📦';
+  return `<div class="pull-photo">${img}${no ? `<span class="pno">${no}</span>` : ''}${extra}</div>`;
+}
+function fmtBatch(ts) {
+  const d = new Date(ts), now = new Date();
+  const hm = d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+  if (d.toDateString() === now.toDateString()) return "aujourd'hui à " + hm;
+  const y = new Date(now); y.setDate(now.getDate() - 1);
+  if (d.toDateString() === y.toDateString()) return 'hier à ' + hm;
+  return d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' }) + ' à ' + hm;
+}
+function pullCardHtml(l) {
+  const id = esc(l.docId), size = pullSize(l.itemTitle);
+  return `<div class="card pull-card" data-id="${id}">
+    ${pullPhotoHtml(l, l.printNo, l.shipped ? '<span class="tag gold pc-tag">📮 Parti</span>' : '')}
+    <div class="pc-body">
+      <div class="pc-title">${esc(l.itemTitle || 'Bordereau ' + l.orderId)}</div>
+      <div class="small muted">${size ? `<span class="size-pill">${esc(size)}</span> ` : ''}${esc(l.buyerName || '')}</div>
+      <div class="label-actions">
+        ${l.pdfBase64 ? `<button class="btn small" onclick="shareOne('${id}')">📤</button>` : ''}
+        ${l.shipped ? '' : `<button class="btn small" onclick="togglePrinted('${id}')">↩︎ À réimprimer</button>`}
+      </div>
+    </div>
+  </div>`;
+}
+function labelCardHtml(l, no) {
     const id = esc(l.docId);
     const sizeKb = l.size ? Math.round(l.size / 1024) + ' Ko' : '';
     const noPdf = !l.pdfBase64;
+    const size = pullSize(l.itemTitle);
+    // Grande photo du pull (avec son numéro) ; l'aperçu du bordereau passe en petit à droite.
+    const photo = l.itemPhoto ? pullPhotoHtml(l, no) : '';
     return `<div class="card label-card" data-id="${id}">
-      <div class="thumb" data-thumb="${id}">${noPdf ? 'pas de PDF' : '<span class="spin"></span>'}</div>
+      ${photo || `<div class="thumb" data-thumb="${id}">${noPdf ? 'pas de PDF' : '<span class="spin"></span>'}</div>`}
       <div class="label-info">
+        ${size ? `<div><span class="size-pill">${esc(size)}</span></div>` : ''}
         <div class="label-title">${esc(l.itemTitle || 'Bordereau ' + l.orderId)}</div>
         <div class="small muted">${esc(l.buyerName || '')}${l.itemPrice ? ' · ' + eur(l.itemPrice) : ''}</div>
         <div class="small">${l.shipped ? '<span class="tag gold">📮 Colis parti</span> ' : ''}${l.carrier ? `<span class="tag">${esc(l.carrier)}</span> ` : ''}${noPdf ? '<span class="tag warn">' + (l.tooBig ? 'trop gros : imprime depuis le PC' : 'PDF pas encore envoyé') + '</span>' : ''}<span class="muted"> ${fmtDate(l.createdAt)} ${sizeKb}</span></div>
@@ -860,9 +942,8 @@ function renderLabels() {
           ${l.shipped ? '' : `<button class="btn small" onclick="togglePrinted('${id}')">${l.printed ? '↩︎ À réimprimer' : '✓ Imprimé'}</button>`}
         </div>
       </div>
+      ${photo && !noPdf ? `<div class="thumb mini" data-thumb="${id}"><span class="spin"></span></div>` : ''}
     </div>`;
-  }).join('');
-  observeThumbs();
 }
 
 // Miniatures : rendu de la 1re page avec pdf.js (respecte la rotation du PDF, comme l'imprimante)
@@ -907,7 +988,7 @@ function canShareFiles(file) { try { return !!(navigator.canShare && navigator.c
 
 // Fenêtre « Partager / Ouvrir » : le partage doit partir d'un appui direct (règle d'iOS),
 // donc on prépare le PDF d'abord, puis l'utilisateur appuie sur « Envoyer à l'imprimante ».
-function showPdfSheet(file, title, subtitle, orderIds) {
+function showPdfSheet(file, title, subtitle, orderIds, numbering = null) {
   const url = URL.createObjectURL(file);
   const share = canShareFiles(file);
   // « Ouvrir le PDF » d'abord : c'est le chemin qui marche à coup sûr avec les applis d'imprimante
@@ -928,7 +1009,7 @@ function showPdfSheet(file, title, subtitle, orderIds) {
     catch (e) { if (e && e.name !== 'AbortError') toast('Partage impossible : ' + e.message, 'error'); }
   };
   const d = s.querySelector('#shDone');
-  if (d) d.onclick = () => { closeSheet(); markPrinted(orderIds, true); };
+  if (d) d.onclick = () => { closeSheet(); markPrinted(orderIds, true, numbering); };
 }
 
 async function shareOne(id) {
@@ -943,43 +1024,62 @@ async function shareOne(id) {
 
 // Fusion : copyPages garde chaque page telle quelle (taille, rognage ET rotation /Rotate),
 // donc chaque bordereau reste vertical dans le gros PDF.
-async function mergeLabels(list) {
-  const { PDFDocument } = PDFLib;
+// opts.numbered : « Colis n° X » en haut de chaque bordereau (X = sa place dans la liste).
+async function mergeLabels(list, opts = {}) {
+  const { PDFDocument, StandardFonts } = PDFLib;
   const out = await PDFDocument.create();
-  for (const l of list) {
-    const src = await PDFDocument.load(labelBytes(l), { ignoreEncryption: true });
+  const font = opts.numbered && window.LabelNumber ? await out.embedFont(StandardFonts.HelveticaBold) : null;
+  for (let i = 0; i < list.length; i++) {
+    const src = await PDFDocument.load(labelBytes(list[i]), { ignoreEncryption: true });
     const pages = await out.copyPages(src, src.getPageIndices());
-    pages.forEach(p => out.addPage(p));
+    pages.forEach((p, k) => {
+      out.addPage(p);
+      if (font && k === 0) LabelNumber.addNumberBand(p, i + 1, font, PDFLib);
+    });
   }
   return out.save();
 }
 
 async function printAll() {
-  const list = labels.filter(l => !isDone(l) && l.pdfBase64).slice().reverse(); // plus ancien en premier
+  // Du plus ancien au plus récent : le même ordre (donc les mêmes numéros) que la liste « À imprimer ».
+  const list = labels.filter(l => !isDone(l) && l.pdfBase64).sort(byOldest);
   if (!list.length) return toast('Aucun bordereau à imprimer');
   const btn = $('printAllBtn');
   btn.disabled = true; btn.innerHTML = '<span class="spin"></span> Préparation…';
   try {
-    const bytes = await mergeLabels(list);
+    const numbered = list.length > 1;
+    const bytes = await mergeLabels(list, { numbered });
     const d = new Date();
     const name = `bordereaux-${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}.pdf`;
     const skipped = labels.filter(l => !isDone(l) && !l.pdfBase64).length;
+    // Numéros imprimés sur les bordereaux, gardés quand tu confirmes « C'est imprimé ».
+    const numbering = numbered ? { batch: Date.now(), numbers: Object.fromEntries(list.map((l, i) => [String(l.orderId), i + 1])) } : null;
     showPdfSheet(pdfFile(bytes, name), `${list.length} bordereau${list.length > 1 ? 'x' : ''} prêt${list.length > 1 ? 's' : ''}`,
-      `Un seul PDF, un bordereau par page, tous à la verticale.${skipped ? ` ${skipped} bordereau(x) sans PDF ne sont pas inclus.` : ''}`, list.map(l => l.orderId));
+      `Un seul PDF, un bordereau par page, tous à la verticale${numbered ? ', numérotés en haut (Colis n° 1, 2…)' : ''}.${skipped ? ` ${skipped} bordereau(x) sans PDF ne sont pas inclus.` : ''}`, list.map(l => l.orderId), numbering);
   } catch (e) {
     toast('Erreur pendant la fusion : ' + e.message, 'error', 6000);
   } finally { renderLabels(); }
 }
 
-async function markPrinted(orderIds, printed) {
+// numbering = { batch, numbers: { orderId: n } } : impression groupée numérotée.
+async function markPrinted(orderIds, printed, numbering = null) {
   try {
     const batch = db.batch();
-    for (const id of orderIds) batch.update(userRef().collection('labels').doc(String(id)), { printed: !!printed, printedAt: printed ? Date.now() : null });
+    for (const id of orderIds) {
+      const no = numbering && numbering.numbers[String(id)];
+      const upd = { printed: !!printed, printedAt: printed ? Date.now() : null };
+      if (!printed) { upd.printNo = null; upd.printBatch = null; }
+      else if (no) { upd.printNo = no; upd.printBatch = numbering.batch; }
+      batch.update(userRef().collection('labels').doc(String(id)), upd);
+    }
     await batch.commit();
     toast(printed ? `✅ ${orderIds.length} bordereau(x) marqué(s) imprimé(s)` : 'Remis dans « À imprimer »', 'success');
   } catch (e) { toast('Erreur : ' + e.message, 'error'); return; }
   // Le PC met aussi à jour sa liste (sinon il remettrait « non imprimé » au prochain envoi)
-  sendCommand('commands', { type: 'mark-printed', orderIds: orderIds.map(String), printed: !!printed }, { quiet: true });
+  const cmd = { type: 'mark-printed', orderIds: orderIds.map(String), printed: !!printed };
+  if (printed && numbering) { cmd.batch = numbering.batch; cmd.numbers = numbering.numbers; }
+  sendCommand('commands', cmd, { quiet: true });
+  if (printed && numbering) setLabelFilter('done'); // les grandes cartes numérotées pour préparer les colis
 }
 function togglePrinted(id) {
   const l = labels.find(x => x.docId === id);
