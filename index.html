@@ -21,7 +21,7 @@
 <script src="https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="chart.umd.min.js"></script>
-<script src="label-number.js"></script>
+<script src="label-number.js?v=3"></script>
 <style>
 /* ═══ Thème Forest (même palette et mêmes polices que l'appli PC « Vinted Forest ») ═══ */
 :root {
@@ -867,7 +867,7 @@ function renderLabels() {
   if (labelFilter === 'todo') {
     // Ordre d'impression (le plus ancien d'abord) : « Imprimer tous » écrit ce numéro en haut de chaque bordereau.
     const nums = printNumbers();
-    out.innerHTML = (printable.length > 1 ? '<p class="print-hint muted">Avec <b>Imprimer tous</b>, chaque bordereau sort avec son numéro en haut (<b>Colis n° 1</b>, <b>2</b>…), le même que sur la photo du pull.</p>' : '')
+    out.innerHTML = (printable.length > 1 ? '<p class="print-hint muted">Avec <b>Imprimer tous</b>, chaque bordereau sort avec son numéro en haut (<b>1</b>, <b>2</b>, <b>3</b>…), le même que sur la photo du pull.</p>' : '')
       + list.slice().sort(byOldest).map(l => labelCardHtml(l, nums[l.docId] || 0)).join('');
     observeThumbs();
     return;
@@ -1024,7 +1024,7 @@ async function shareOne(id) {
 
 // Fusion : copyPages garde chaque page telle quelle (taille, rognage ET rotation /Rotate),
 // donc chaque bordereau reste vertical dans le gros PDF.
-// opts.numbered : « Colis n° X » en haut de chaque bordereau (X = sa place dans la liste).
+// opts.numbered : le numéro X en haut de chaque bordereau (X = sa place dans la liste).
 async function mergeLabels(list, opts = {}) {
   const { PDFDocument, StandardFonts } = PDFLib;
   const out = await PDFDocument.create();
@@ -1055,7 +1055,7 @@ async function printAll() {
     // Numéros imprimés sur les bordereaux, gardés quand tu confirmes « C'est imprimé ».
     const numbering = numbered ? { batch: Date.now(), numbers: Object.fromEntries(list.map((l, i) => [String(l.orderId), i + 1])) } : null;
     showPdfSheet(pdfFile(bytes, name), `${list.length} bordereau${list.length > 1 ? 'x' : ''} prêt${list.length > 1 ? 's' : ''}`,
-      `Un seul PDF, un bordereau par page, tous à la verticale${numbered ? ', numérotés en haut (Colis n° 1, 2…)' : ''}.${skipped ? ` ${skipped} bordereau(x) sans PDF ne sont pas inclus.` : ''}`, list.map(l => l.orderId), numbering);
+      `Un seul PDF, un bordereau par page, tous à la verticale${numbered ? ', numérotés en haut (1, 2, 3…)' : ''}.${skipped ? ` ${skipped} bordereau(x) sans PDF ne sont pas inclus.` : ''}`, list.map(l => l.orderId), numbering);
   } catch (e) {
     toast('Erreur pendant la fusion : ' + e.message, 'error', 6000);
   } finally { renderLabels(); }

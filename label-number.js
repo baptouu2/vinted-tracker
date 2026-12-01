@@ -1,9 +1,10 @@
 // Numéro de colis imprimé sur les bordereaux (« Imprimer tout »).
 // Fichier partagé par le PC (require) et l'appli téléphone (<script>, copie dans telephone/) :
-// si tu le modifies, recopie-le dans telephone/label-number.js.
+// si tu le modifies, recopie-le dans telephone/label-number.js et augmente le ?v= de son
+// <script> dans telephone/index.html (sinon les téléphones gardent l'ancienne version en cache).
 //
 // On AJOUTE une fine marge blanche en haut du bordereau (tel qu'il s'affiche, rotation comprise)
-// et on y écrit « Colis n° » + le numéro en gros, en noir. Le bordereau lui-même n'est ni
+// et on y écrit le numéro (1, 2, 3…) en gros, en noir. Le bordereau lui-même n'est ni
 // recouvert ni déplacé : adresse, codes-barres et QR code restent intacts.
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
@@ -39,16 +40,12 @@
       return { x: X + dx, y: Y + H - dy };
     };
     const rot = degrees(a); // le texte tourne avec la page pour rester à l'endroit
-    // « Colis n° » puis le numéro en gros, en noir, calés à droite (pas de rond).
+    // Juste le numéro, en gros et en noir, calé à droite (pas de rond, pas de texte autour).
     const label = String(n), cy = B / 2, right = dispW - B * 0.35;
-    const fs = B * 0.7;
+    const fs = B * 0.75;
     const tw = font.widthOfTextAtSize(label, fs);
     const t = P(right - tw, cy + fs * 0.35);
     page.drawText(label, { x: t.x, y: t.y, size: fs, font, color: rgb(0, 0, 0), rotate: rot });
-    const cap = 'Colis n°', cs = B * 0.36;
-    const cw = font.widthOfTextAtSize(cap, cs);
-    const tc = P(right - tw - B * 0.2 - cw, cy + cs * 0.35);
-    page.drawText(cap, { x: tc.x, y: tc.y, size: cs, font, color: rgb(0, 0, 0), rotate: rot });
     // Trait fin sous la marge : repère pour la couper si besoin.
     const l1 = P(0, B), l2 = P(dispW, B);
     page.drawLine({ start: l1, end: l2, thickness: 0.6, color: rgb(0.6, 0.6, 0.6), dashArray: [3, 3] });
