@@ -164,6 +164,19 @@ h2 em { color: var(--gold); }
 .ov-hero .amt-rev { font-size: 28px; color: #F3E3C3; }
 .ov-hero .meta { display: flex; gap: 16px; flex-wrap: wrap; font-size: 13px; color: rgba(240, 234, 212, .8); }
 .ov-hero .meta b { color: #F0EAD4; font-weight: 600; }
+/* Stock par lot (créé sur le PC, onglet Aperçu) */
+.lot-card { padding: 14px 16px; margin-top: 12px; }
+.lot-top { display: flex; align-items: baseline; gap: 8px; margin-bottom: 8px; }
+.lot-name { font: 500 17px/1.2 var(--serif); flex: 1; }
+.lot-bar { height: 9px; border-radius: 6px; background: var(--emerald-mist); overflow: hidden; }
+.lot-bar > div { height: 100%; background: var(--emerald); border-radius: 6px; }
+.lot-line { font-size: 13px; margin: 7px 0 10px; }
+.lot-nums { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+.lot-num { background: rgba(0,0,0,.035); border-radius: 10px; padding: 8px 10px; }
+.lot-num span { display: block; font-size: 11px; font-weight: 600; opacity: .65; }
+.lot-num b { font-size: 15px; }
+.lot-num b.pos { color: var(--emerald); } .lot-num b.neg { color: var(--rust); }
+.lot-proj { font-size: 12px; margin-top: 9px; line-height: 1.45; }
 .ov-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
 .ov-stat { padding: 14px; }
 .ov-stat .sl { font-size: 11px; text-transform: uppercase; letter-spacing: 1px; color: var(--ink-muted); }
@@ -297,6 +310,8 @@ textarea { width: 100%; min-height: 84px; margin-top: 10px; padding: 10px 12px; 
           <div class="meta"><span>Coût investi <b id="ovCost">0 €</b></span></div>
         </div>
       </div>
+
+      <div id="ovLots"></div>
 
       <div class="ov-stats">
         <div class="card ov-stat"><div class="sl">Ce mois-ci</div><div class="sv" id="ovMonth">0,00 €</div><div class="ss">Bénéfice · <span id="ovMonthCount">0 vente</span></div></div>
@@ -456,7 +471,7 @@ const firebaseConfig = {
 if (window.pdfjsLib) pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
 
 let db = null, auth = null, uid = null;
-let labels = [], sales = [], catalogue = [], sold = [], remote = null;
+let labels = [], sales = [], catalogue = [], sold = [], remote = null, lots = [];
 let labelFilter = 'todo', period = 'month', itemMode = 'active';
 const selected = new Set();
 const unsubs = [];
@@ -570,6 +585,12 @@ function listen() {
     renderSales();
     renderOverview();
   }, err => toast('Ventes : ' + err.message, 'error')));
+  // Lots (stock acheté en gros), créés sur le PC dans l'onglet Aperçu
+  unsubs.push(userRef().collection('config').doc('lots').onSnapshot(doc => {
+    const d = doc.exists ? doc.data() : null;
+    lots = (d && Array.isArray(d.lots)) ? d.lots : [];
+    renderOverview();
+  }, () => {}));
   unsubs.push(userRef().collection('config').doc('main').onSnapshot(doc => {
     const d = doc.exists ? doc.data() : null;
     if (d && Array.isArray(d.categories) && d.categories.length) { categories = d.categories; renderOverview(); }
@@ -626,8 +647,39 @@ function hexToRgba(hex, a = 1) {
 function startOfWeek(d) { const x = new Date(d); const day = (x.getDay() + 6) % 7; x.setHours(0, 0, 0, 0); x.setDate(x.getDate() - day); return x; }
 const overviewVisible = () => $('view-overview').classList.contains('active') && !$('appScreen').classList.contains('hidden');
 
+// Même calcul que le PC : une vente appartient au lot si son titre contient le mot du lot.
+const lotNorm = (t) => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
+function lotMatches(lot, s) { const k = lotNorm(lot.keyword); return !!k && lotNorm(s.name).includes(k) && (!lot.since || String(s.date || '') >= lot.since); }
+function renderLots() {
+  const box = $('ovLots');
+  if (!box) return;
+  const mult = (x) => '×' + x.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  box.innerHTML = lots.map(lot => {
+    const ls = sales.filter(s => lotMatches(lot, s));
+    const qty = Math.max(0, Math.round(num(lot.qty))), unit = num(lot.unitCost);
+    const sold = ls.length, ca = ls.reduce((t, s) => t + num(s.price), 0), inv = qty * unit;
+    const avg = sold ? ca / sold : 0, rest = Math.max(0, qty - sold), projCA = ca + rest * avg;
+    const pct = qty ? Math.min(100, Math.round(sold / qty * 100)) : 0;
+    const profit = ca - sold * unit, back = ca - inv;
+    const proj = rest && sold ? `Si les <b>${rest}</b> restants partent à <b>${eur2(avg)}</b> : ≈ <b>${eurShort(projCA)}</b> de CA et ≈ <b>${eurShort(projCA - inv)}</b> de bénéfice (${mult(inv ? projCA / inv : 0)}).`
+      : !rest ? '🎉 Lot entièrement vendu.' : 'Pas encore de vente dans ce lot.';
+    return `<div class="card lot-card">
+      <div class="lot-top"><div class="lot-name">📦 ${esc(lot.name)}</div><span class="small muted">« ${esc(lot.keyword)} »</span></div>
+      <div class="lot-bar"><div style="width:${pct}%"></div></div>
+      <div class="lot-line"><b>${sold}</b> vendus sur ${qty} · <b>${rest}</b> restant${rest > 1 ? 's' : ''}</div>
+      <div class="lot-nums">
+        <div class="lot-num"><span>Encaissé</span><b>${eur2(ca)}</b></div>
+        <div class="lot-num"><span>Investi</span><b>${eur2(inv)}</b></div>
+        <div class="lot-num"><span>Bénéfice (vendus)</span><b class="${profit >= 0 ? 'pos' : 'neg'}">${eur2(profit)}</b></div>
+        <div class="lot-num"><span>Déjà récupéré</span><b class="${back >= 0 ? 'pos' : 'neg'}">${back >= 0 ? '+' : ''}${eur2(back)} · ${mult(inv ? ca / inv : 0)}</b></div>
+      </div>
+      <div class="lot-proj muted">${proj}</div>
+    </div>`;
+  }).join('');
+}
 function renderOverview() {
   if (!overviewVisible()) return;
+  try { renderLots(); } catch (e) { console.warn('Lots', e); }
   const set = (id, v) => { const e = $(id); if (e) e.textContent = v; };
   // Cumul total
   const rev = sales.reduce((t, s) => t + num(s.price), 0);
