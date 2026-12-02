@@ -22,6 +22,7 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="chart.umd.min.js"></script>
 <script src="label-number.js?v=3"></script>
+<script src="saisons-data.js?v=1"></script>
 <style>
 /* ═══ Thème Forest (même palette et mêmes polices que l'appli PC « Vinted Forest ») ═══ */
 :root {
@@ -78,7 +79,7 @@ main { padding: 16px; max-width: 720px; margin: 0 auto; }
 
 /* Barre du bas : onglets en pilule, l'actif en encre (comme les onglets du PC) */
 nav.tabs { position: fixed; bottom: 0; left: 0; right: 0; z-index: 30; display: flex; gap: 4px; padding: 8px 10px calc(8px + env(safe-area-inset-bottom)); background: rgba(250, 247, 240, 0.94); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); border-top: 1px solid var(--border); }
-nav.tabs button { flex: 1; padding: 7px 2px; border-radius: 16px; display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 11px; font-weight: 500; letter-spacing: .2px; color: var(--ink-soft); position: relative; transition: background .2s, color .2s; }
+nav.tabs button { flex: 1; min-width: 0; padding: 7px 1px; border-radius: 16px; display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 10.5px; font-weight: 500; letter-spacing: .2px; color: var(--ink-soft); position: relative; transition: background .2s, color .2s; }
 nav.tabs button .ico { font-size: 19px; line-height: 1.15; }
 nav.tabs button.active { background: var(--ink); color: var(--paper); }
 .badge { position: absolute; top: 2px; left: 50%; margin-left: 7px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--terra); color: #fff; font-size: 11px; line-height: 18px; font-weight: 700; }
@@ -117,6 +118,28 @@ h2 em { color: var(--gold); }
 .tag { display: inline-block; font-size: 11px; padding: 2px 8px; border-radius: 100px; background: var(--emerald-mist); color: var(--emerald); font-weight: 600; }
 .tag.warn { background: var(--terra-soft); color: var(--rust); }
 .tag.gold { background: var(--gold-soft); color: #7A5E3A; }
+/* Saisons */
+.ss-card { padding: 14px 16px; margin-bottom: 12px; }
+.ss-card h3 { margin: 0 0 8px; font: 500 17px/1.25 var(--serif); }
+.ss-card h3 small { font: 400 12px var(--sans, system-ui); opacity: .65; }
+.ss-card ul { margin: 0; padding-left: 18px; line-height: 1.7; font-size: 14px; }
+.ss-card.buy { border: 2px solid #E3B341; }
+.ss-ev { display: flex; justify-content: space-between; font-size: 14px; padding: 5px 0; border-bottom: 1px dashed var(--border); }
+.ss-ev:last-child { border-bottom: none; }
+.ss-mine { font-size: 12.5px; margin-top: 8px; line-height: 1.45; }
+.ss-month { padding: 12px 14px; margin-bottom: 8px; }
+.ss-month summary { list-style: none; cursor: pointer; display: flex; justify-content: space-between; align-items: center; font-weight: 600; }
+.ss-month summary::-webkit-details-marker { display: none; }
+.ss-month.now { border: 2px solid var(--emerald); }
+.ss-month h4 { margin: 10px 0 4px; font-size: 12px; text-transform: uppercase; letter-spacing: .4px; opacity: .6; }
+.ss-month ul { margin: 0; padding-left: 18px; line-height: 1.6; font-size: 14px; }
+.ss-month textarea, #ssNoteInput { width: 100%; box-sizing: border-box; min-height: 60px; border-radius: 10px; border: 1px solid var(--border); padding: 8px 10px; font: inherit; font-size: 14px; background: #fff; }
+.ss-tip { margin-top: 8px; font-size: 13px; line-height: 1.5; padding: 8px 10px; border-radius: 10px; background: rgba(0,0,0,.04); }
+.ss-note { display: flex; gap: 8px; padding: 8px 0; border-bottom: 1px dashed var(--border); font-size: 14px; white-space: pre-wrap; }
+.ss-note:last-child { border-bottom: none; }
+.ss-note button { margin-left: auto; background: none; border: none; font-size: 15px; }
+.ss-banner { padding: 12px 14px; margin-top: 12px; display: flex; gap: 10px; align-items: center; cursor: pointer; }
+.ss-banner b { display: block; }
 /* Numéros de colis (les mêmes que ceux imprimés en haut des bordereaux) + grandes photos */
 .pull-photo { position: relative; width: 92px; height: 118px; flex: none; border-radius: 12px; overflow: hidden; background: var(--emerald-mist); display: flex; align-items: center; justify-content: center; font-size: 30px; }
 .pull-photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
@@ -311,6 +334,7 @@ textarea { width: 100%; min-height: 84px; margin-top: 10px; padding: 10px 12px; 
         </div>
       </div>
 
+      <div id="ssBanner"></div>
       <div id="ovLots"></div>
 
       <div class="ov-stats">
@@ -412,6 +436,19 @@ textarea { width: 100%; min-height: 84px; margin-top: 10px; padding: 10px 12px; 
       <div class="sticky-bar"><button id="itemsGo" class="btn primary" style="width:100%" onclick="sendItems()" disabled>Republier</button></div>
     </div>
 
+    <!-- SAISONS -->
+    <div id="view-seasons" class="view">
+      <div id="ssNowPhone"></div>
+      <p class="muted small" style="margin:4px 2px 12px">Tendances générales de la seconde main en France, complétées par tes ventes. Touche un mois pour le détail et ta note. Les fiches se modifient sur le PC.</p>
+      <div id="ssMonthsPhone"></div>
+      <div class="card ss-card">
+        <h3>📝 Mes notes</h3>
+        <textarea id="ssNoteInput" placeholder="Une idée d'achat, un fournisseur, un prix…"></textarea>
+        <button class="btn primary" style="width:100%;margin:8px 0 6px" onclick="addSeasonNotePhone()">Ajouter la note</button>
+        <div id="ssNotesPhone"></div>
+      </div>
+    </div>
+
     <!-- PC -->
     <div id="view-pc" class="view">
       <div class="card setting">
@@ -450,6 +487,7 @@ textarea { width: 100%; min-height: 84px; margin-top: 10px; padding: 10px 12px; 
     <button data-v="labels" onclick="showView('labels')"><span class="ico">📦</span>Bordereaux<span id="labelBadge" class="badge hidden">0</span></button>
     <button data-v="sales" onclick="showView('sales')"><span class="ico">💶</span>Ventes</button>
     <button data-v="items" onclick="showView('items')"><span class="ico">👕</span>Annonces</button>
+    <button data-v="seasons" onclick="showView('seasons')"><span class="ico">📅</span>Saisons</button>
     <button data-v="pc" onclick="showView('pc')"><span class="ico">🖥️</span>PC</button>
   </nav>
 </section>
@@ -471,7 +509,7 @@ const firebaseConfig = {
 if (window.pdfjsLib) pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
 
 let db = null, auth = null, uid = null;
-let labels = [], sales = [], catalogue = [], sold = [], remote = null, lots = [];
+let labels = [], sales = [], catalogue = [], sold = [], remote = null, lots = [], saisons = { custom: {}, notes: [] };
 let labelFilter = 'todo', period = 'month', itemMode = 'active';
 const selected = new Set();
 const unsubs = [];
@@ -585,6 +623,13 @@ function listen() {
     renderSales();
     renderOverview();
   }, err => toast('Ventes : ' + err.message, 'error')));
+  // Saisons : fiches modifiées et notes (partagées avec le PC)
+  unsubs.push(userRef().collection('config').doc('saisons').onSnapshot(doc => {
+    const d = doc.exists ? doc.data() : null;
+    saisons = { custom: (d && d.custom) || {}, notes: (d && d.notes) || [] };
+    renderOverview();
+    if ($('view-seasons').classList.contains('active')) renderSeasonsPhone();
+  }, () => {}));
   // Lots (stock acheté en gros), créés sur le PC dans l'onglet Aperçu
   unsubs.push(userRef().collection('config').doc('lots').onSnapshot(doc => {
     const d = doc.exists ? doc.data() : null;
@@ -615,13 +660,14 @@ function listen() {
 }
 
 /* ─── Navigation ─── */
-const TITLES = { overview: 'Aperçu', labels: 'Bordereaux', sales: 'Ventes', items: 'Annonces', pc: 'Mon PC' };
+const TITLES = { overview: 'Aperçu', labels: 'Bordereaux', sales: 'Ventes', items: 'Annonces', seasons: 'Saisons', pc: 'Mon PC' };
 function showView(v) {
   document.querySelectorAll('.view').forEach(e => e.classList.toggle('active', e.id === 'view-' + v));
   document.querySelectorAll('nav.tabs button').forEach(b => b.classList.toggle('active', b.dataset.v === v));
   $('viewTitle').textContent = TITLES[v];
   window.scrollTo(0, 0);
   if (v === 'overview') renderOverview(); // les graphiques se dessinent une fois l'onglet visible
+  if (v === 'seasons') renderSeasonsPhone();
 }
 
 /* ═══ APERÇU (mêmes calculs que l'onglet Aperçu du PC) ═══ */
@@ -677,8 +723,71 @@ function renderLots() {
     </div>`;
   }).join('');
 }
+/* ═══ SAISONS (mêmes fiches que l'onglet Saisons du PC : saisons-data.js) ═══ */
+function ssMineText(st, m) {
+  if (!st || !st.count) return 'Tes ventes en ' + Saisons.MONTHS[m].toLowerCase() + ' : aucune pour l’instant.';
+  return `Tes ventes en ${Saisons.MONTHS[m].toLowerCase()} : ${st.count} vente${st.count > 1 ? 's' : ''} · ${eurShort(st.ca)} · surtout ${st.top.map(t => t.name.toLowerCase() + ' (' + t.n + ')').join(', ')}`;
+}
+function renderSeasonBanner() {
+  const box = $('ssBanner');
+  if (!box || !window.Saisons) return;
+  const now = new Date(), f = Saisons.month(now.getMonth(), saisons.custom);
+  box.innerHTML = `<div class="card ss-banner" onclick="showView('seasons')"><span style="font-size:26px">📅</span>
+    <div style="flex:1;min-width:0"><b>${f.name} : à commander maintenant</b><span class="small muted">${esc(f.buy.slice(0, 3).join(' · '))}</span></div><span class="muted">›</span></div>`;
+}
+function renderSeasonsPhone() {
+  if (!window.Saisons) return;
+  const now = new Date(), m = now.getMonth(), next = (m + 1) % 12;
+  const cur = Saisons.month(m, saisons.custom), mine = Saisons.myMonths(sales), up = Saisons.upcoming(now, 4);
+  $('ssNowPhone').innerHTML = `
+    <div class="card ss-card"><h3>${cur.icon} Ce qui se vend <small>· ${cur.name}</small></h3>
+      <ul>${cur.sell.map(x => '<li>' + esc(x) + '</li>').join('')}</ul><div class="ss-mine muted">${esc(ssMineText(mine[m], m))}</div></div>
+    <div class="card ss-card buy"><h3>📦 À commander maintenant <small>· pour ${Saisons.MONTHS[next].toLowerCase()}</small></h3>
+      <ul>${cur.buy.map(x => '<li>' + esc(x) + '</li>').join('')}</ul><div class="ss-mine muted">Commande, livraison, photos et mise en ligne : compte 3 à 6 semaines.</div></div>
+    <div class="card ss-card"><h3>📆 Prochains temps forts</h3>
+      ${up.map(e => `<div class="ss-ev"><span>${e.icon} ${esc(e.name)}</span><b>${e.days === 0 ? 'aujourd’hui' : 'dans ' + e.days + ' j'}</b></div>`).join('')}</div>`;
+  $('ssMonthsPhone').innerHTML = Saisons.MONTHS.map((name, i) => {
+    const f = Saisons.month(i, saisons.custom), st = mine[i];
+    const ev = Saisons.events(now.getFullYear()).filter(e => e.month === i);
+    return `<details class="card ss-month ${i === m ? 'now' : ''}">
+      <summary><span>${f.icon} ${name}${i === m ? ' <span class="tag">maintenant</span>' : ''}${f.note ? ' 📝' : ''}</span><span class="small muted">${st.count ? st.count + ' vente' + (st.count > 1 ? 's' : '') + ' · ' + eurShort(st.ca) : '›'}</span></summary>
+      ${ev.length ? '<div class="small" style="margin-top:6px">' + ev.map(e => e.icon + ' ' + esc(e.name) + ' le ' + e.date.getDate()).join(' · ') + '</div>' : ''}
+      <h4>Ce qui se vend</h4><ul>${f.sell.map(x => '<li>' + esc(x) + '</li>').join('')}</ul>
+      <h4>À commander · pour ${Saisons.MONTHS[(i + 1) % 12].toLowerCase()}</h4><ul>${f.buy.map(x => '<li>' + esc(x) + '</li>').join('')}</ul>
+      <div class="ss-tip">💡 ${esc(f.tip)}</div>
+      <div class="ss-mine muted">${esc(ssMineText(st, i))}</div>
+      <h4>📝 Ma note</h4><textarea id="ssMonthNote${i}" onblur="saveMonthNotePhone(${i})" placeholder="Fournisseurs, prix, ce qui a marché…">${esc(f.note)}</textarea>
+    </details>`;
+  }).join('');
+  const notes = (saisons.notes || []).slice().sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+  $('ssNotesPhone').innerHTML = notes.length ? notes.map(nn => `<div class="ss-note"><span class="small muted">${new Date(nn.createdAt).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })}</span><span>${esc(nn.text)}</span><button onclick="deleteSeasonNotePhone('${esc(nn.id)}')">🗑</button></div>`).join('')
+    : '<p class="muted small" style="margin:0">Aucune note pour l’instant.</p>';
+}
+// Écritures : le téléphone met à jour le même document que le PC (users/{uid}/config/saisons).
+async function pushSaisonsPhone(what) {
+  try { await userRef().collection('config').doc('saisons').set({ custom: saisons.custom || {}, notes: saisons.notes || [], updatedAt: Date.now() }, { merge: true }); toast(what, 'success'); }
+  catch (e) { toast('Erreur : ' + e.message, 'error'); }
+}
+function saveMonthNotePhone(i) {
+  const el = $('ssMonthNote' + i); if (!el) return;
+  const v = el.value.trim();
+  saisons.custom = saisons.custom || {};
+  if (((saisons.custom[i] || {}).note || '') === v) return;
+  saisons.custom[i] = { ...(saisons.custom[i] || {}), note: v };
+  pushSaisonsPhone('📝 Note enregistrée');
+}
+function addSeasonNotePhone() {
+  const el = $('ssNoteInput'); const text = (el.value || '').trim(); if (!text) return;
+  saisons.notes = (saisons.notes || []).concat([{ id: 'n-' + Date.now().toString(36), text, createdAt: Date.now() }]);
+  el.value = ''; renderSeasonsPhone(); pushSaisonsPhone('📝 Note ajoutée');
+}
+function deleteSeasonNotePhone(id) {
+  saisons.notes = (saisons.notes || []).filter(x => x.id !== id);
+  renderSeasonsPhone(); pushSaisonsPhone('Note supprimée');
+}
 function renderOverview() {
   if (!overviewVisible()) return;
+  try { renderSeasonBanner(); } catch (e) { console.warn('Saisons', e); }
   try { renderLots(); } catch (e) { console.warn('Lots', e); }
   const set = (id, v) => { const e = $(id); if (e) e.textContent = v; };
   // Cumul total
