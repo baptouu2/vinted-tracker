@@ -513,7 +513,7 @@ function closeSheet() {
   bg.remove();
 }
 function confirmSheet(title, text, okLabel, onOk, danger) {
-  const s = openSheet(`<h3>${esc(title)}</h3><p class="muted">${esc(text)}</p>
+  const s = openSheet(`<h3>${esc(title)}</h3><p class="muted" style="white-space:pre-line">${esc(text)}</p>
     <div class="stack"><button class="btn ${danger ? 'danger' : 'primary'}" id="cfOk">${esc(okLabel)}</button>
     <button class="btn" onclick="closeSheet()">Annuler</button></div>`);
   s.querySelector('#cfOk').onclick = () => { closeSheet(); onOk(); };
@@ -1252,7 +1252,7 @@ function renderItems() {
     return `<label class="item"><input type="checkbox" ${selected.has(String(it.id)) ? 'checked' : ''} onchange="toggleItem('${id}', this.checked)">
       ${it.photo ? `<img src="${esc(it.photo)}" alt="" loading="lazy">` : '<img alt="">'}
       <div class="n" style="flex:1;min-width:0"><b style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(it.title || 'Article')}</b>
-      <span class="small muted">${eur(it.price)}${it.brand ? ' · ' + esc(it.brand) : ''}${it.size ? ' · ' + esc(it.size) : ''}${itemMode === 'active' ? ` · ❤️ ${it.favouriteCount || 0}` : ''}${it.isReserved ? ' · réservé' : ''}</span></div></label>`;
+      <span class="small muted">${eur(it.price)}${it.brand ? ' · ' + esc(it.brand) : ''}${it.size ? ' · ' + esc(it.size) : ''}${itemMode === 'active' ? ` · ❤️ ${it.favouriteCount || 0}` : ''}${it.isReserved ? ' · réservé' : ''}</span>${itemMode === 'active' && it.promoted ? '<span class="tag gold" style="margin-top:3px">⚡ Boosté</span>' : ''}</div></label>`;
   }).join('') : `<div class="empty"><span class="big">👕</span>${itemMode === 'active' ? 'Aucune annonce reçue du PC.<br><span class="small">Ouvre l’onglet Annonces sur le PC une fois pour les envoyer.</span>' : 'Aucun article vendu à remettre en vente.'}</div>`;
   updateItemsBtn();
 }
@@ -1263,16 +1263,33 @@ function updateItemsBtn() {
   b.textContent = (itemMode === 'active' ? 'Republier' : 'Remettre en vente') + (selected.size ? ` (${selected.size})` : '');
 }
 function sendItems() {
-  const ids = [...selected];
+  let ids = [...selected];
   const col = itemMode === 'active' ? 'republish-queue' : 'relist-queue';
   const what = itemMode === 'active' ? 'Republier' : 'Remettre en vente';
-  confirmSheet(what, `${what} ${ids.length} article(s) ? Le PC s’en occupe (environ ${Math.ceil(ids.length * 10 / 60)} min).`, what, async () => {
+  // Annonces boostées : republier les supprime → boost perdu. Laissées de côté, sauf si la sélection
+  // ne contient QUE des annonces boostées (choix délibéré, prévenu clairement).
+  const isBoost = (id) => itemMode === 'active' && !!(catalogue.find(c => String(c.id) === String(id)) || {}).promoted;
+  const boosted = ids.filter(isBoost);
+  let allowBoosted = false;
+  let note = '';
+  if (boosted.length && boosted.length < ids.length) {
+    ids = ids.filter(id => !isBoost(id));
+    note = `
+
+⚡ ${boosted.length} annonce(s) boostée(s) laissée(s) de côté pour ne pas perdre leur boost. Pour les republier quand même, sélectionne-les seules.`;
+  } else if (boosted.length) {
+    allowBoosted = true;
+  }
+  const msg = allowBoosted
+    ? `⚡ Ces ${ids.length} annonce(s) ont un BOOST en cours. Les republier les supprime : le boost est perdu (Vinted ne le rembourse pas). Republier quand même ?`
+    : `${what} ${ids.length} article(s) ? Le PC s’en occupe (environ ${Math.ceil(ids.length * 10 / 60)} min).${note}`;
+  confirmSheet(allowBoosted ? '⚡ Annonces boostées' : what, msg, allowBoosted ? 'Republier quand même' : what, async () => {
     try {
-      await userRef().collection(col).add({ itemIds: ids, status: 'pending', createdAt: Date.now(), source: 'mobile' });
+      await userRef().collection(col).add({ itemIds: ids, status: 'pending', createdAt: Date.now(), source: 'mobile', allowBoosted });
       selected.clear(); renderItems();
       toast('Envoyé au PC ✓', 'success');
     } catch (e) { toast('Erreur : ' + e.message, 'error'); }
-  });
+  }, allowBoosted);
 }
 function renderQueue() {
   const q = (itemMode === 'active' ? queues.republish : queues.relist).find(c => c.status === 'pending' || c.status === 'processing');
