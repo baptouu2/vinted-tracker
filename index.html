@@ -509,7 +509,8 @@ const firebaseConfig = {
 if (window.pdfjsLib) pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
 
 let db = null, auth = null, uid = null;
-let labels = [], sales = [], catalogue = [], sold = [], remote = null, lots = [], saisons = { custom: {}, notes: [] };
+// sales = ventes COMPTÉES (sans celles masquées avec l'œil dans Activité sur le PC) ; allSales = toutes.
+let labels = [], sales = [], allSales = [], catalogue = [], sold = [], remote = null, lots = [], saisons = { custom: {}, notes: [] };
 let labelFilter = 'todo', period = 'month', itemMode = 'active';
 const selected = new Set();
 const unsubs = [];
@@ -619,7 +620,8 @@ function listen() {
   }, err => toast('Bordereaux : ' + err.message, 'error')));
   unsubs.push(userRef().collection('sales').onSnapshot(snap => {
     // Même ordre que le PC : la plus récente d'abord
-    sales = snap.docs.map(d => d.data()).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+    allSales = snap.docs.map(d => d.data()).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+    sales = allSales.filter(s => !s.hidden);
     renderSales();
     renderOverview();
   }, err => toast('Ventes : ' + err.message, 'error')));
@@ -1336,10 +1338,10 @@ function renderSales() {
   $('kCount').textContent = inPeriod.length;
   $('kCa').textContent = eurShort(ca);
   $('kProfit').textContent = eurShort(profit);
-  const list = sales.slice().sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')) || (b.createdAt || 0) - (a.createdAt || 0)).slice(0, 60);
-  $('salesList').innerHTML = list.length ? list.map(s => `<div class="sale">
+  const list = allSales.slice().sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')) || (b.createdAt || 0) - (a.createdAt || 0)).slice(0, 60);
+  $('salesList').innerHTML = list.length ? list.map(s => `<div class="sale"${s.hidden ? ' style="opacity:.5"' : ''}>
       ${s.photo ? `<img src="${esc(s.photo)}" alt="" loading="lazy">` : '<img alt="">'}
-      <div class="n"><b>${esc(s.name || 'Vente')}</b><span class="small muted">${esc(s.date ? new Date(s.date).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' }) : '')}</span></div>
+      <div class="n"><b>${esc(s.name || 'Vente')}</b><span class="small muted">${esc(s.date ? new Date(s.date).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' }) : '')}${s.hidden ? ' · 🙈 masquée, pas comptée' : ''}</span></div>
       <div class="p">${eur(s.price)}<div class="small muted">+${eur((Number(s.price) || 0) - (Number(s.cost) || 0))}</div></div>
     </div>`).join('') : '<div class="empty"><span class="big">💶</span>Aucune vente pour l’instant.</div>';
 }
