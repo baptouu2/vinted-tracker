@@ -472,6 +472,7 @@ textarea { width: 100%; min-height: 84px; margin-top: 10px; padding: 10px 12px; 
       <div class="card setting">
         <div class="top"><b>🤝 Réponse auto aux offres</b><label class="switch"><input type="checkbox" id="obOn" onchange="setRemote('set-offerbot',{enabled:this.checked})"><span></span></label></div>
         <div class="muted small" id="obInfo" style="margin-top:4px"></div>
+        <div class="top" style="margin-top:10px"><span>2e négociation <span class="muted small">(recontre plus bas si l’acheteur refait une offre)</span></span><label class="switch"><input type="checkbox" id="obR2" onchange="setRemote('set-offerbot',{round2Enabled:this.checked})"><span></span></label></div>
       </div>
       <h2>Mon <em>compte</em></h2>
       <div class="card setting">
@@ -1427,7 +1428,8 @@ function renderPc() {
   setIfIdle('smOn', 'checked', !!(sm && sm.enabled));
   setIfIdle('smText', 'value', (sm && sm.text) || '');
   setIfIdle('obOn', 'checked', !!(ob && ob.enabled));
-  $('obInfo').textContent = ob ? `${ob.simulate !== false ? 'Mode test (rien n’est envoyé)' : 'Mode réel'} · accepte dès ${ob.acceptPct || 80} % du prix · contre-offre à ${ob.counterPct || 90} %` : '';
+  setIfIdle('obR2', 'checked', !!(ob && ob.round2Enabled));
+  $('obInfo').textContent = ob ? `${ob.simulate !== false ? 'Mode test (rien n’est envoyé)' : 'Mode réel'} · accepte dès ${ob.acceptPct || 80} % du prix · contre-offre à ${ob.counterPct || 90} %${ob.round2Enabled ? ` · 2e contre-offre à ${ob.round2CounterPct || 85} %` : ''}` : '';
 }
 function setIfIdle(id, prop, val) { const el = $(id); if (el && document.activeElement !== el) el[prop] = val; }
 async function setRemote(type, updates) {
