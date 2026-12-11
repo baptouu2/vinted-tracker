@@ -699,12 +699,26 @@ const overviewVisible = () => $('view-overview').classList.contains('active') &&
 // Même calcul que le PC : une vente appartient au lot si son titre contient le mot du lot.
 const lotNorm = (t) => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
 function lotMatches(lot, s) { const k = lotNorm(lot.keyword); return !!k && lotNorm(s.name).includes(k) && (!lot.since || String(s.date || '') >= lot.since); }
+// Même règle que le PC : choix dans Activité > annonce rangée dans un lot (Catalogue) > mot du titre
+// (plusieurs lots → le plus récent déjà commencé à la date de la vente).
+const lotStart = (l) => l.since || l.purchaseDate || (l.createdAt ? localISO(new Date(l.createdAt)) : '');
+function lotOfSale(s) {
+  if (!s || s.lotId === 'none') return null;
+  if (s.lotId) { const l = lots.find(x => x.id === s.lotId); if (l) return l; }
+  const byItem = s.vintedItemId ? lots.find(l => (l.itemIds || []).map(String).includes(String(s.vintedItemId))) : null;
+  if (byItem) return byItem;
+  const cands = lots.filter(l => lotMatches(l, s));
+  if (cands.length <= 1) return cands[0] || null;
+  const d = String(s.date || '');
+  const started = cands.filter(l => !lotStart(l) || lotStart(l) <= d).sort((a, b) => String(lotStart(b)).localeCompare(String(lotStart(a))));
+  return started[0] || cands[0];
+}
 function renderLots() {
   const box = $('ovLots');
   if (!box) return;
   const mult = (x) => '×' + x.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   box.innerHTML = lots.map(lot => {
-    const ls = sales.filter(s => lotMatches(lot, s));
+    const ls = sales.filter(s => { const l = lotOfSale(s); return !!l && l.id === lot.id; });
     const qty = Math.max(0, Math.round(num(lot.qty))), unit = num(lot.unitCost);
     const sold = ls.length, ca = ls.reduce((t, s) => t + num(s.price), 0), inv = qty * unit;
     const avg = sold ? ca / sold : 0, rest = Math.max(0, qty - sold), projCA = ca + rest * avg;
