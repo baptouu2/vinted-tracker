@@ -1438,7 +1438,7 @@ function renderPc() {
   const am = r.autoMessage, sm = r.saleMessage, ob = r.offerBot;
   setIfIdle('amOn', 'checked', !!(am && am.enabled));
   setIfIdle('amText', 'value', (am && am.text) || '');
-  $('amInfo').textContent = am ? `${am.sentToday || 0}/${am.dailyMax || 0} envoyés aujourd’hui · ${am.queueCount || 0} en attente` : '';
+  $('amInfo').textContent = am ? `${am.sentToday || 0}/${am.dailyMax || 0} envoyés aujourd’hui · ${am.queueCount || 0} en attente${am.quietNow ? ` · 🌙 pause de nuit jusqu’à ${am.quietHoursEnd ?? 7} h` : ''}` : '';
   setIfIdle('smOn', 'checked', !!(sm && sm.enabled));
   setIfIdle('smText', 'value', (sm && sm.text) || '');
   setIfIdle('obOn', 'checked', !!(ob && ob.enabled));
