@@ -74,6 +74,9 @@ header { position: sticky; top: 0; z-index: 20; padding: calc(12px + env(safe-ar
 .pill.on .dot { background: #4E8B5F; box-shadow: 0 0 0 3px rgba(78, 139, 95, .18); } .pill.off .dot { background: var(--rust); }
 
 main { padding: 16px; max-width: 720px; margin: 0 auto; }
+/* Vinted déconnecté sur le PC : bandeau sur tous les écrans */
+.v-alert { display: flex; gap: 12px; margin-bottom: 16px; padding: 13px 15px; background: var(--terra-soft); border: 1px solid var(--rust); border-radius: var(--radius-sm); font-size: 14px; }
+.v-alert b { display: block; font-size: 15px; }
 .view { display: none; } .view.active { display: block; animation: fadeUp .4s cubic-bezier(.2, .8, .2, 1) both; }
 @keyframes fadeUp { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
 
@@ -319,6 +322,7 @@ textarea { width: 100%; min-height: 84px; margin-top: 10px; padding: 10px 12px; 
     <span id="pcPill" class="pill"><span class="dot"></span><span id="pcPillText">PC…</span></span>
   </header>
   <main>
+    <div id="vintedAlert" class="v-alert hidden" role="alert"><span aria-hidden="true">⚠️</span><div><b id="vintedAlertTitle"></b>Messages, offres, ventes et bordereaux sont en pause. Ouvre l’appli sur le PC et clique sur « Me reconnecter ».</div></div>
     <!-- Aperçu (même tableau de bord que l'onglet Aperçu du PC) -->
     <div id="view-overview" class="view active">
       <div class="ov-hero">
@@ -1010,10 +1014,17 @@ async function sendCommand(collection, data, { waitMs = 90000, quiet = false } =
   });
 }
 function pcOnline() { return !!(remote && remote.updatedAt && Date.now() - remote.updatedAt < 70000); }
+// Compte Vinted déconnecté sur le PC (le compte actif d'abord), ou null.
+function vintedLost() {
+  const lost = ((remote && remote.accounts) || []).filter(a => a.sessionExpired);
+  return lost.find(a => String(a.id) === String(remote.activeId)) || lost[0] || null;
+}
 function renderPcPill() {
-  const on = pcOnline();
-  $('pcPill').className = 'pill ' + (on ? 'on' : 'off');
-  $('pcPillText').textContent = on ? 'PC allumé' : 'PC éteint';
+  const on = pcOnline(), lost = vintedLost();
+  $('pcPill').className = 'pill ' + (on && !lost ? 'on' : 'off');
+  $('pcPillText').textContent = !on ? 'PC éteint' : lost ? 'Vinted déconnecté' : 'PC allumé';
+  $('vintedAlert').classList.toggle('hidden', !lost);
+  if (lost) $('vintedAlertTitle').textContent = remote.accounts.length > 1 && lost.username ? `@${lost.username} est déconnecté de Vinted` : 'Vinted est déconnecté';
   const st = $('pcState');
   if (st) st.textContent = remote && remote.updatedAt
     ? (on ? 'En ligne' : 'Hors ligne depuis ' + new Date(remote.updatedAt).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))
